@@ -1,29 +1,49 @@
 import { http } from "@/services/api/http";
-import type { AlertItem } from "@/types/market";
+import type { Market } from "@/services/api/portfolio";
 
-interface AlertsTestResponse {
+export type AlertSeverity = "info" | "warning" | "critical";
+
+export interface AlertItem {
+  id: number;
+  alert_type: string;
+  severity: AlertSeverity;
+  message: string;
+  symbol: string | null;
+  market: Market | null;
+  created_at: string;
+}
+
+export interface AlertInput {
+  alert_type: string;
+  severity: AlertSeverity;
+  message: string;
+  symbol?: string;
+  market?: Market;
+}
+
+export interface AlertTestResult {
   ok: boolean;
   detail?: string;
 }
 
-export async function fetchAlerts(): Promise<AlertItem[]> {
-  const payload = await http<AlertsTestResponse>(
-    "/api/v1/alerts/test",
-    {
-      method: "POST",
-      body: JSON.stringify({ chat_id: "0", message: "health-check" }),
-    },
-  );
+export function fetchAlerts(): Promise<AlertItem[]> {
+  return http<AlertItem[]>("/api/v1/alerts");
+}
 
-  return [
-    {
-      id: "alerts-test",
-      type: "signal",
-      severity: payload.ok ? "low" : "high",
-      title: "Alerts API connectivity",
-      detail: payload.detail ?? (payload.ok ? "connected" : "unavailable"),
-      createdAt: new Date().toISOString(),
-      market: "crypto",
-    },
-  ];
+export function createAlert(input: AlertInput): Promise<AlertItem> {
+  return http<AlertItem>("/api/v1/alerts", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteAlert(id: number): Promise<unknown> {
+  return http<unknown>(`/api/v1/alerts/${id}`, { method: "DELETE" });
+}
+
+export function sendAlertTest(input: { chat_id: string; message: string }): Promise<AlertTestResult> {
+  return http<AlertTestResult>("/api/v1/alerts/test", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

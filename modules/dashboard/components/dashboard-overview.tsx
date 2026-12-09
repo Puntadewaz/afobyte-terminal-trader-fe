@@ -1,75 +1,70 @@
 "use client";
 
-import { useDashboardQuery } from "@/hooks/use-dashboard";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { formatCompact, formatCurrency, formatSigned } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-state";
+import { formatCurrency, formatPercent } from "@/lib/format";
+import { useAlertsQuery } from "@/hooks/use-alerts";
+import { useBookkeepingReportQuery } from "@/hooks/use-bookkeeping";
+import { usePortfolioAnalyticsQuery } from "@/hooks/use-portfolio";
 
 export function DashboardOverview() {
-  const { data, isLoading } = useDashboardQuery();
+  const portfolio = usePortfolioAnalyticsQuery();
+  const report = useBookkeepingReportQuery();
+  const alerts = useAlertsQuery();
 
-  if (isLoading || !data) {
-    return <p className="text-sm text-zinc-400">Loading dashboard intelligence...</p>;
-  }
+  const holdings = portfolio.data?.holdings ?? [];
+  const unrealizedPnl = holdings.reduce((sum, item) => sum + item.unrealized_pnl, 0);
+
+  const totals = report.data?.totals;
+  const netThisMonth = totals
+    ? totals.deposits - totals.withdrawals - totals.expenses - totals.fees
+    : null;
 
   return (
     <div className="grid gap-4 xl:grid-cols-3">
       <Card>
         <CardHeader>
-          <CardTitle>Total Portfolio Value</CardTitle>
-          <Badge variant="info">Live</Badge>
+          <CardTitle>Portfolio Value</CardTitle>
+          <Badge variant="info">Local</Badge>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-semibold text-zinc-100">{formatCurrency(data.totalPortfolioValue)}</p>
-          <p className="mt-2 text-xs text-zinc-400">Daily PnL {formatSigned(data.dailyPnl)}</p>
-          <p className="text-xs text-zinc-400">Weekly PnL {formatSigned(data.weeklyPnl)}</p>
+          {portfolio.isPending ? (
+            <LoadingState rows={2} label="Loading portfolio value" />
+          ) : portfolio.isError ? (
+            <ErrorState error={portfolio.error} onRetry={() => portfolio.refetch()} />
+          ) : holdings.length === 0 ? (
+            <EmptyState>No holdings yet. Add one on the Portfolio page.</EmptyState>
+          ) : (
+            <>
+              <p className="text-2xl font-semibold text-zinc-100">
+                {formatCurrency(portfolio.data.total_market_value)}
+              </p>
+              <p className="mt-2 text-xs text-zinc-400">Unrealized PnL {formatCurrency(unrealizedPnl)}</p>
+            </>
+          )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Risk Exposure</CardTitle>
-          <Badge variant={data.riskExposure > 70 ? "warning" : "neutral"}>{data.riskExposure}/100</Badge>
+          <CardTitle>Net This Month</CardTitle>
+          <Badge variant="neutral">Bookkeeping</Badge>
         </CardHeader>
-        <CardContent className="space-y-2">
-          <Progress value={data.riskExposure} />
-          <p className="text-xs text-zinc-400">
-            Higher exposure raises drawdown sensitivity. Keep concentration controlled.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Market Summary</CardTitle>
-          <Badge variant="neutral">Sentiment</Badge>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          <p className="text-sm text-zinc-300">Fear & Greed: {data.fearGreed}/100</p>
-          <p className="text-sm text-zinc-300">
-            Opportunities tracked: {formatCompact(data.topOpportunities.length)}
-          </p>
-          <p className="text-xs text-zinc-500">
-            Sentiment is only context, not a standalone signal.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="xl:col-span-2">
-        <CardHeader>
-          <CardTitle>Allocation Overview</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {data.allocation.map((item) => (
-            <div key={item.label} className="space-y-1">
-              <div className="flex items-center justify-between text-xs text-zinc-300">
-                <span>{item.label}</span>
-                <span>{item.value}%</span>
-              </div>
-              <Progress value={item.value} />
-            </div>
-          ))}
+        <CardContent>
+          {report.isPending ? (
+            <LoadingState rows={2} label="Loading monthly report" />
+          ) : report.isError ? (
+            <ErrorState error={report.error} onRetry={() => report.refetch()} />
+          ) : netThisMonth === null ? null : (
+            <>
+              <p className="text-2xl font-semibold text-zinc-100">{formatCurrency(netThisMonth)}</p>
+              <p className="mt-2 text-xs text-zinc-400">
+                Deposits {formatCurrency(totals?.deposits ?? 0)} / Fees {formatCurrency(totals?.fees ?? 0)}
+              </p>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -78,12 +73,45 @@ export function DashboardOverview() {
           <CardTitle>Recent Alerts</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {data.recentAlerts.slice(0, 4).map((alert) => (
-            <div key={alert.id} className="rounded-md border border-zinc-800 p-2">
-              <p className="text-xs font-medium text-zinc-200">{alert.title}</p>
-              <p className="text-xs text-zinc-500">{alert.detail}</p>
-            </div>
-          ))}
+          {alerts.isPending ? (
+            <LoadingState rows={2} label="Loading alerts" />
+          ) : alerts.isError ? (
+            <ErrorState error={alerts.error} onRetry={() => alerts.refetch()} />
+          ) : (alerts.data ?? []).length === 0 ? (
+            <EmptyState>No alerts recorded.</EmptyState>
+          ) : (
+            alerts.data?.slice(0, 4).map((alert) => (
+              <div key={alert.id} className="rounded-md border border-zinc-800 p-2">
+                <p className="text-xs font-medium text-zinc-200">{alert.alert_type}</p>
+                <p className="text-xs text-zinc-500">{alert.message}</p>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="xl:col-span-2">
+        <CardHeader>
+          <CardTitle>Allocation Overview</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {portfolio.isPending ? (
+            <LoadingState rows={3} label="Loading allocation" />
+          ) : portfolio.isError ? (
+            <ErrorState error={portfolio.error} onRetry={() => portfolio.refetch()} />
+          ) : holdings.length === 0 ? (
+            <EmptyState>Allocation appears once you add holdings.</EmptyState>
+          ) : (
+            holdings.map((item) => (
+              <div key={item.symbol} className="space-y-1">
+                <div className="flex items-center justify-between text-xs text-zinc-300">
+                  <span>{item.symbol}</span>
+                  <span>{formatPercent(item.allocation_pct)}</span>
+                </div>
+                <Progress value={item.allocation_pct} />
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
     </div>

@@ -1,28 +1,8 @@
-import { NextRequest } from "next/server";
-import { fail, ok } from "@/lib/api-envelope";
-import { proxyUpstream, requireUpstreamBase } from "@/lib/upstream-next";
+import type { NextRequest } from "next/server";
+import { forward } from "@/lib/upstream-next";
 
-export async function GET(request: NextRequest) {
-  const userId = request.headers.get("x-user-id");
-  const upstream = requireUpstreamBase();
-  if ("error" in upstream) return upstream.error;
+const PATH = "/api/v1/watchlist";
 
-  try {
-    const response = await proxyUpstream(upstream.base, "/api/v1/watchlist", {
-      headers: {
-        ...(userId ? { "x-user-id": userId } : {}),
-      },
-    });
-
-    const payload = (await response.json()) as unknown;
-
-    if (!response.ok) {
-      return fail(502, "UPSTREAM_ERROR", "Watchlist upstream request failed", [payload]);
-    }
-
-    return ok(payload);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown watchlist error";
-    return fail(502, "UPSTREAM_ERROR", "Watchlist upstream request failed", [message]);
-  }
-}
+export const GET = (request: NextRequest) => forward(request, PATH);
+export const POST = (request: NextRequest) => forward(request, PATH);
+export const DELETE = (request: NextRequest) => forward(request, PATH);

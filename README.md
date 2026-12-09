@@ -1,222 +1,86 @@
-# AfoByte Personal Investment Intelligence Platform
+# AfoByte Personal Investment Tracker (Frontend)
 
-Educational-first market intelligence frontend for Crypto, IDX, and US Stocks.
-
-This platform is designed to help users think better, not trade emotionally.
+Local, single-user frontend for tracking a long-term investment portfolio. It talks to the
+local Python (Flask) backend. There are no accounts, no cloud database, and no multi-user mode.
 
 ## Stack
 
-- Next.js App Router + React + TypeScript
+- Next.js App Router (16) + React + TypeScript
 - Tailwind CSS
-- Zustand for lightweight UI/app state
 - TanStack Query for server state
-- React Hook Form + Zod for validated forms
-- Lightweight Charts for trading visualization
-- Web App Manifest + Service Worker for PWA support
-- Firebase Cloud Messaging (FCM) for push alerts
-- Playwright + Vitest + React Testing Library
+- Zustand for sidebar UI state
+- Vitest for unit tests, Playwright for e2e
 
-## Product Principles
+## Pages
 
-- Information clarity first
-- Educational explanations for every signal
-- Probability and risk visibility
-- High-density, professional trading UI
-- Responsive behavior for desktop/tablet/mobile
+- `/dashboard`: portfolio value, allocation, monthly net, recent alerts
+- `/portfolio`: holdings, holding upsert, transactions
+- `/watchlist`: symbols to follow
+- `/alerts`: alert list, create, delete, test notification
+- `/journal`: journal entries and summary stats
+- `/bookkeeping`: monthly totals and deposit/withdrawal/expense entries
+- `/capital-planning`: capital growth simulation
+- `/guide`, `/settings`
+- `/login`: simple local password gate (see `NEXT_PRIVATE_PASSWORD`)
 
-## Folder Structure
+## Environment
 
-```
-app/
-	(platform)/
-		dashboard/
-		crypto/
-		idx/
-		us-stocks/
-		portfolio/
-		bookkeeping/
-		alerts/
-		journal/
-		risk-management/
-		capital-planning/
-		rankings/
-		settings/
-	api/
-components/
-	charts/
-	layout/
-	ui/
-modules/
-	dashboard/
-	market/
-	portfolio/
-	bookkeeping/
-	alerts/
-	journal/
-	risk-management/
-	capital-planning/
-	rankings/
-	settings/
-services/
-hooks/
-stores/
-lib/
-constants/
-types/
-tests/
-```
+Create `.env.local` in this folder. Never commit it.
 
-## Routing Strategy
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `UPSTREAM_NEXT_API_BASE_URL` | yes | Base URL of the Python backend, e.g. `http://127.0.0.1:8000`. The Next route handlers under `app/api/v1` forward to it. (`BACKEND_API_BASE_URL` is accepted as an alias.) |
+| `INTERNAL_SECRET` | for test notifications | Sent server-side as `x-internal-secret` to `POST /api/v1/alerts/test`. Must match the backend. Never sent to the browser. |
+| `NEXT_PUBLIC_API_BASE_URL` | optional | If set, the browser calls this backend URL directly instead of the same-origin `/api/v1` proxy. Leave empty to use the proxy. |
+| `NEXT_PRIVATE_PASSWORD` | optional | Password for the local login page. Defaults to a placeholder, so set it. |
 
-- Root route redirects to `/dashboard`.
-- `app/(platform)/layout.tsx` provides shared terminal shell.
-- Market routes are separated but consistent:
-	- `/crypto`
-	- `/idx`
-	- `/us-stocks`
-- Domain routes cover full workflow:
-	- `/portfolio`, `/bookkeeping`, `/alerts`, `/journal`
-	- `/risk-management`, `/capital-planning`, `/rankings`, `/settings`
+## Run locally
 
-## State Management Strategy
-
-- TanStack Query:
-	- API payload caching and periodic refresh
-	- query-key segmentation by domain and market
-	- no heavy payload duplication in client store
-- Zustand:
-	- sidebar collapse state
-	- selected analysis mode
-	- lightweight UI-only state
-- React Hook Form + Zod:
-	- capital planning calculator inputs
-	- strict numerical validation
-
-## Chart Integration Architecture
-
-- Lightweight Charts in `components/charts`.
-- Candle data fetched from `/api/analysis/candles` via TanStack Query.
-- Chart rendering optimized with resize observer and client-only mount.
-- Designed for smooth pan/zoom and responsive container behavior.
-
-## Reusable Component System
-
-- UI primitives in `components/ui`:
-	- button, card, badge, input, select, progress, table
-- Layout shell in `components/layout`:
-	- sidebar + topbar + app shell
-- Shared market analysis components in `modules/market/components`
-
-## Dashboard Layout System
-
-- Widget grid optimized for fast scanning.
-- Includes:
-	- total portfolio value
-	- daily/weekly PnL
-	- risk exposure
-	- market sentiment context
-	- allocation overview
-	- recent alerts
-
-## Analysis Panel System
-
-Each market workspace includes:
-
-- trend state
-- bullish/bearish probability
-- confidence score
-- risk and volatility
-- manipulation risk
-- suggested style and duration
-- entry zone, TP levels, cut loss
-- explanation engine text bullets
-
-IDX workspace also includes gorengan detection indicators.
-
-## Portfolio Visualization System
-
-- Holdings table with allocation and pricing context.
-- Allocation risk policy panel for diversification control.
-- Supports extension for timeline and attribution charts.
-
-## Ranking Visualization System
-
-- Ranking table with:
-	- state (`new`, `stable`, `weakening`, `removed`)
-	- rank delta versus previous rank
-	- probability, confidence, risk, market quality
-- Refreshes through query polling for dynamic updates.
-
-## Responsiveness
-
-- Mobile/tablet/desktop layouts using adaptive grid breakpoints.
-- Compact blocks and readable dense typography.
-- Chart and table containers remain usable on smaller screens.
-
-## Performance Plan
-
-- Query caching and background refresh intervals
-- Avoid oversized global state
-- Client-only heavy chart rendering
-- Component-level memoization opportunities kept open
-- Route-level code splitting via App Router
-
-## Testing Strategy
-
-- Vitest for utility and calculation correctness
-- React Testing Library ready for component-level assertions
-- Playwright for E2E route and UI verification
-- Focus test priorities:
-	- responsive layouts
-	- chart rendering
-	- ranking updates
-	- risk warning visibility
-	- capital planning correctness
-
-## API Layer (Current Mocked Intelligence)
-
-- `/api/dashboard`
-- `/api/analysis`
-- `/api/analysis/candles`
-- `/api/rankings`
-- `/api/portfolio`
-- `/api/alerts`
-- `/api/capital-plan`
-- `/api/journal`
-- `/api/bookkeeping`
-
-These routes currently return deterministic mock intelligence suitable for UI development and should be swapped to Supabase + Python serverless analytics in the next phase.
-
-## Run
+1. Start the backend (Python, default port 8000).
+2. Set the variables above in `.env.local`.
+3. Start the frontend:
 
 ```bash
+npm install
 npm run dev
 ```
 
-## PWA + FCM Setup
-
-Add these environment variables for web push notifications:
-
-```bash
-NEXT_PUBLIC_FIREBASE_API_KEY=
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
-NEXT_PUBLIC_FIREBASE_APP_ID=
-NEXT_PUBLIC_FIREBASE_VAPID_KEY=
-```
-
-Backend should expose FCM registration endpoint used by FE proxy:
-
-- `POST /api/v1/alerts/fcm/register`
-- Python internal path expected by FE: `/alerts/fcm/register`
+Open http://localhost:3000. The root route redirects to `/dashboard`.
 
 ## Validate
 
 ```bash
+npx tsc --noEmit
 npm run lint
+npm test
 npm run build
-npm run test
-npm run test:e2e
+npm run test:e2e   # needs a running app and the Playwright browsers
 ```
+
+## Structure
+
+```
+app/(platform)/   authenticated pages (shared shell in layout.tsx)
+app/api/          Next route handlers: auth + passthrough proxies to the backend
+components/       layout shell, shared UI primitives, query state (loading/empty/error)
+modules/          feature panels, one folder per page
+hooks/            TanStack Query hooks per domain
+services/api/     typed HTTP clients for backend endpoints
+lib/              envelope helpers, upstream proxy, error-code messages, formatting
+constants/        navigation and market options
+stores/           Zustand UI store
+tests/            Vitest unit tests and Playwright e2e
+```
+
+## API surface used by the frontend
+
+All routes return the envelope `{ success, data, meta }` or `{ success: false, error: { code, message, details }, requestId }`.
+The UI maps error codes to readable messages in `lib/api-errors.ts`.
+
+- `GET|POST /api/v1/portfolio`, `GET /api/v1/portfolio/analytics`
+- `GET|POST /api/v1/portfolio/transactions`
+- `GET /api/v1/bookkeeping/reports?period=monthly`, `GET|POST /api/v1/bookkeeping/entries`
+- `GET|POST|DELETE /api/v1/watchlist`
+- `GET|POST /api/v1/journal`, `GET /api/v1/journal/stats`
+- `POST /api/v1/capital-planning/simulate`
+- `GET|POST /api/v1/alerts`, `DELETE /api/v1/alerts/{id}`, `POST /api/v1/alerts/test`

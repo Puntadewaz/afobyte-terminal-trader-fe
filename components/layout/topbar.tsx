@@ -21,12 +21,12 @@ export function Topbar() {
         <Search size={14} />
         <input
           className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-zinc-600"
-          placeholder="Search assets, modules, alerts"
+          placeholder="Search pages"
         />
       </div>
       <div className="ml-auto hidden text-right sm:block">
         <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">Mode</p>
-        <p className="text-sm font-medium text-zinc-200">Educational Intelligence</p>
+        <p className="text-sm font-medium text-zinc-200">Local Personal</p>
       </div>
     </header>
   );

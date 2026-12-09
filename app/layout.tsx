@@ -17,8 +17,7 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: "AfoByte Personal Investment Intelligence",
-  description:
-    "Educational-first market intelligence platform for probability-driven investing decisions.",
+  description: "Local, single-user personal investment tracker.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

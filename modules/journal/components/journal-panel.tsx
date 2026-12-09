@@ -1,161 +1,155 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { useRankingsQuery } from "@/hooks/use-rankings";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-state";
+import { MARKET_OPTIONS } from "@/constants/markets";
+import { formatCurrency, formatDateTime, formatNumber, formatPercent, parseNumberInput } from "@/lib/format";
+import { useJournalQuery, useJournalStatsQuery, useSaveJournalMutation } from "@/hooks/use-journal";
+import type { JournalEntryInput } from "@/services/api/journal";
+import type { Market } from "@/services/api/portfolio";
 
-interface JournalRow {
-  id: string;
-  symbol: string;
-  entryPrice: number;
-  exitPrice: number;
-  profitPct: number;
-  createdAt: string;
-}
-
-interface JournalFormState {
-  symbol: string;
-  entryPrice: string;
-  exitPrice: string;
-}
-
-const STORAGE_KEY = "journal-simple-v1";
+const EMPTY_FORM = {
+  symbol: "",
+  market: "crypto" as Market,
+  side: "long",
+  entryPrice: "",
+  exitPrice: "",
+  size: "",
+  notes: "",
+};
 
 export function JournalPanel() {
-  const { data: cryptoRankings } = useRankingsQuery(20, "crypto", "swing");
-  const symbols = useMemo(() => {
-    const rows = [
-      ...(cryptoRankings ?? []).map((item) => item.symbol),
-      "BTCUSDT",
-      "ETHUSDT",
-    ];
-    return rows.filter((value, index, all) => Boolean(value) && all.indexOf(value) === index);
-  }, [cryptoRankings]);
+  const journal = useJournalQuery();
+  const stats = useJournalStatsQuery();
+  const save = useSaveJournalMutation();
+  const [form, setForm] = useState(EMPTY_FORM);
 
-  const [rows, setRows] = useState<JournalRow[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as JournalRow[];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-  const [form, setForm] = useState<JournalFormState>({
-    symbol: "BTCUSDT",
-    entryPrice: "",
-    exitPrice: "",
-  });
+  const entry = parseNumberInput(form.entryPrice);
+  const exit = parseNumberInput(form.exitPrice);
+  const size = parseNumberInput(form.size);
+  const isValid = form.symbol.trim() !== "" && entry !== null && entry > 0 && exit !== null && exit > 0;
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  }, [rows]);
-
-  async function submitJournal(event: React.FormEvent<HTMLFormElement>) {
+  function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const entry = Number(form.entryPrice);
-    const exit = Number(form.exitPrice);
+    if (!isValid || entry === null || exit === null) return;
 
-    if (!Number.isFinite(entry) || !Number.isFinite(exit) || entry <= 0) {
-      return;
-    }
-
-    const profitPct = ((exit - entry) / entry) * 100;
-    const payload: JournalRow = {
-      id: crypto.randomUUID(),
+    const direction = form.side === "short" ? -1 : 1;
+    const payload: JournalEntryInput = {
       symbol: form.symbol.trim().toUpperCase(),
-      entryPrice: entry,
-      exitPrice: exit,
-      profitPct: Number(profitPct.toFixed(5)),
-      createdAt: new Date().toISOString(),
+      market: form.market,
+      side: form.side,
+      entry_price: entry,
+      exit_price: exit,
+      size: size ?? undefined,
+      pnl: size !== null ? direction * (exit - entry) * size : undefined,
+      notes: form.notes.trim() || undefined,
     };
 
-    setRows((prev) => [payload, ...prev]);
-    setForm((prev) => ({ ...prev, entryPrice: "", exitPrice: "" }));
+    save.mutate(payload, { onSuccess: () => setForm(EMPTY_FORM) });
   }
-
-  const wins = rows.filter((d) => d.profitPct > 0).length;
-  const winRate = rows.length ? (wins / rows.length) * 100 : 0;
 
   return (
     <div className="grid gap-4 xl:grid-cols-3">
       <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle>Trade Journal (Simple Record)</CardTitle>
+          <CardTitle>Journal</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          {rows.length === 0 ? (
-            <p className="text-sm text-zinc-400">Belum ada catatan trading.</p>
+          {journal.isPending ? (
+            <LoadingState rows={3} label="Loading journal" />
+          ) : journal.isError ? (
+            <ErrorState error={journal.error} onRetry={() => journal.refetch()} />
+          ) : (journal.data ?? []).length === 0 ? (
+            <EmptyState>No journal entries yet.</EmptyState>
           ) : (
-            rows.map((row) => (
+            journal.data?.map((row) => (
               <div key={row.id} className="rounded-md border border-zinc-800 p-3">
-                <p className="text-sm font-medium text-zinc-100">{row.symbol}</p>
+                <p className="text-sm font-medium text-zinc-100">{row.symbol ?? "-"} {row.side ? `(${row.side})` : ""}</p>
                 <p className="text-xs text-zinc-400">
-                  In: {row.entryPrice.toFixed(5)} | Out: {row.exitPrice.toFixed(5)} | PnL: {row.profitPct.toFixed(5)}%
+                  In {row.entry_price !== null ? formatNumber(row.entry_price) : "-"} / Out {row.exit_price !== null ? formatNumber(row.exit_price) : "-"}
+                  {row.pnl !== null ? ` / PnL ${formatCurrency(row.pnl)}` : ""}
                 </p>
-                <p className="text-xs text-zinc-500">{new Date(row.createdAt).toLocaleString()}</p>
+                {row.notes ? <p className="text-xs text-zinc-300">{row.notes}</p> : null}
+                <p className="text-xs text-zinc-500">{formatDateTime(row.created_at)}</p>
               </div>
             ))
           )}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Add Trade Record</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <form className="space-y-3" onSubmit={submitJournal}>
-            <label className="grid gap-1 text-xs text-zinc-400">
-              Symbol
-              <Select
-                value={form.symbol}
-                onChange={(event) => setForm((prev) => ({ ...prev, symbol: event.target.value }))}
-              >
-                {symbols.map((symbol) => (
-                  <option key={symbol} value={symbol}>
-                    {symbol}
-                  </option>
-                ))}
-              </Select>
-            </label>
 
-            <label className="grid gap-1 text-xs text-zinc-400">
-              Entry Price (In)
-              <Input
-                type="number"
-                step="any"
-                value={form.entryPrice}
-                onChange={(event) => setForm((prev) => ({ ...prev, entryPrice: event.target.value }))}
-                required
-              />
-            </label>
+      <div className="space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>Summary</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm text-zinc-300">
+            {stats.isPending ? (
+              <LoadingState rows={3} label="Loading stats" />
+            ) : stats.isError ? (
+              <ErrorState error={stats.error} onRetry={() => stats.refetch()} />
+            ) : (
+              <>
+                <p>Total entries: {stats.data.total_trades}</p>
+                <p>Win rate: {formatPercent(stats.data.winrate)}</p>
+                <p>Average RR: {formatNumber(stats.data.average_rr, 2)}</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
-            <label className="grid gap-1 text-xs text-zinc-400">
-              Exit Price (Out)
-              <Input
-                type="number"
-                step="any"
-                value={form.exitPrice}
-                onChange={(event) => setForm((prev) => ({ ...prev, exitPrice: event.target.value }))}
-                required
-              />
-            </label>
-
-            <Button type="submit" className="w-full">
-              Save Journal Trade
-            </Button>
-          </form>
-
-          <div className="space-y-1 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
-            <p>Current Winrate: {winRate.toFixed(5)}%</p>
-          </div>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Add Entry</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-3" onSubmit={submit}>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Symbol
+                <Input value={form.symbol} onChange={(event) => setForm((prev) => ({ ...prev, symbol: event.target.value }))} required />
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Market
+                <Select value={form.market} onChange={(event) => setForm((prev) => ({ ...prev, market: event.target.value as Market }))}>
+                  {MARKET_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </Select>
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Side
+                <Select value={form.side} onChange={(event) => setForm((prev) => ({ ...prev, side: event.target.value }))}>
+                  <option value="long">Long</option>
+                  <option value="short">Short</option>
+                </Select>
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Entry price
+                <Input type="number" step="any" value={form.entryPrice} onChange={(event) => setForm((prev) => ({ ...prev, entryPrice: event.target.value }))} required />
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Exit price
+                <Input type="number" step="any" value={form.exitPrice} onChange={(event) => setForm((prev) => ({ ...prev, exitPrice: event.target.value }))} required />
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Size (optional, enables PnL)
+                <Input type="number" step="any" value={form.size} onChange={(event) => setForm((prev) => ({ ...prev, size: event.target.value }))} />
+              </label>
+              <label className="grid gap-1 text-xs text-zinc-400">
+                Notes
+                <Input value={form.notes} onChange={(event) => setForm((prev) => ({ ...prev, notes: event.target.value }))} />
+              </label>
+              {save.isError ? <ErrorState error={save.error} /> : null}
+              <Button type="submit" className="w-full" disabled={!isValid || save.isPending}>
+                {save.isPending ? "Saving..." : "Save Entry"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

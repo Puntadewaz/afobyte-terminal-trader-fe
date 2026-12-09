@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "AfoByte Personal Investment Intelligence",
     short_name: "AfoByte Trader",
-    description: "Probability-driven trading intelligence with realtime alerts.",
+    description: "Local personal investment tracker.",
     start_url: "/dashboard",
     display: "standalone",
     background_color: "#09090b",
