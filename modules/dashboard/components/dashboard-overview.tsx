@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -7,12 +8,14 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-stat
 import { formatCurrency, formatPercent } from "@/lib/format";
 import { useAlertsQuery } from "@/hooks/use-alerts";
 import { useBookkeepingReportQuery } from "@/hooks/use-bookkeeping";
+import { useThesesQuery } from "@/hooks/use-investment";
 import { usePortfolioAnalyticsQuery } from "@/hooks/use-portfolio";
 
 export function DashboardOverview() {
   const portfolio = usePortfolioAnalyticsQuery();
   const report = useBookkeepingReportQuery();
   const alerts = useAlertsQuery();
+  const dueTheses = useThesesQuery({ dueOnly: true });
 
   const holdings = portfolio.data?.holdings ?? [];
   const unrealizedPnl = holdings.reduce((sum, item) => sum + item.unrealized_pnl, 0);
@@ -112,6 +115,33 @@ export function DashboardOverview() {
               </div>
             ))
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Theses to Review</CardTitle>
+          <Badge variant={(dueTheses.data ?? []).length > 0 ? "warning" : "neutral"}>Journal</Badge>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {dueTheses.isPending ? (
+            <LoadingState rows={2} label="Loading theses" />
+          ) : dueTheses.isError ? (
+            <ErrorState error={dueTheses.error} onRetry={() => dueTheses.refetch()} />
+          ) : (dueTheses.data ?? []).length === 0 ? (
+            <EmptyState>No thesis is due for review.</EmptyState>
+          ) : (
+            <>
+              <p className="text-2xl font-semibold text-zinc-100">{dueTheses.data?.length}</p>
+              <p className="text-xs text-zinc-400">
+                {dueTheses.data?.slice(0, 3).map((thesis) => thesis.symbol).join(", ")}
+                {(dueTheses.data?.length ?? 0) > 3 ? " and more" : ""} past their review date.
+              </p>
+            </>
+          )}
+          <Link href="/theses" className="inline-block text-xs text-cyan-300 hover:underline">
+            Open theses
+          </Link>
         </CardContent>
       </Card>
     </div>
