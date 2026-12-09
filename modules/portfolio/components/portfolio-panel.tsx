@@ -1,113 +1,116 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { formatCurrency } from "@/lib/format";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-state";
+import { formatCurrency, formatDateTime, formatNumber, formatPercent, parseNumberInput } from "@/lib/format";
+import {
+  usePortfolioAnalyticsQuery,
+  useSaveHoldingMutation,
+  useSaveTransactionMutation,
+  useTransactionsQuery,
+} from "@/hooks/use-portfolio";
+import { MARKET_OPTIONS } from "@/constants/markets";
+import type { Market } from "@/services/api/portfolio";
 
-interface PortfolioFormState {
-  symbol: string;
-  market: "crypto" | "idx" | "us";
-  quantity: string;
-  avgCost: string;
-  lastPrice: string;
-}
-
-interface PortfolioRow {
-  id: string;
-  symbol: string;
-  market: "crypto" | "idx" | "us";
-  quantity: number;
-  averageEntry: number;
-  currentPrice: number;
-  allocation: number;
-}
-
-const STORAGE_KEY = "portfolio-investment-v1";
+const EMPTY_HOLDING = { symbol: "", market: "crypto" as Market, quantity: "", avgCost: "", lastPrice: "" };
+const EMPTY_TXN = { symbol: "", market: "crypto" as Market, txnType: "buy", quantity: "", price: "", fee: "", amount: "", txnTime: "" };
 
 export function PortfolioPanel() {
-  const [rows, setRows] = useState<PortfolioRow[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as PortfolioRow[];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-  const [form, setForm] = useState<PortfolioFormState>({
-    symbol: "",
-    market: "crypto",
-    quantity: "",
-    avgCost: "",
-    lastPrice: "",
-  });
+  const analytics = usePortfolioAnalyticsQuery();
+  const transactions = useTransactionsQuery();
+  const saveHolding = useSaveHoldingMutation();
+  const saveTxn = useSaveTransactionMutation();
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  }, [rows]);
+  const [holding, setHolding] = useState(EMPTY_HOLDING);
+  const [txn, setTxn] = useState(EMPTY_TXN);
 
-  const withAllocation = useMemo(() => {
-    const total = rows.reduce((acc, item) => acc + item.currentPrice * item.quantity, 0);
-    return rows.map((item) => ({
-      ...item,
-      allocation: total > 0 ? Number((((item.currentPrice * item.quantity) / total) * 100).toFixed(5)) : 0,
-    }));
-  }, [rows]);
+  const holdingQuantity = parseNumberInput(holding.quantity);
+  const holdingAvgCost = parseNumberInput(holding.avgCost);
+  const holdingLastPrice = parseNumberInput(holding.lastPrice);
+  const isHoldingValid =
+    holding.symbol.trim() !== "" &&
+    holdingQuantity !== null && holdingQuantity > 0 &&
+    holdingAvgCost !== null && holdingAvgCost > 0 &&
+    (holding.lastPrice.trim() === "" || (holdingLastPrice !== null && holdingLastPrice > 0));
 
-  async function submitPortfolio(event: React.FormEvent<HTMLFormElement>) {
+  const txnAmount = parseNumberInput(txn.amount);
+  const isTxnValid = txn.txnTime !== "" && txnAmount !== null && txnAmount >= 0;
+
+  function submitHolding(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const payload: PortfolioRow = {
-      id: crypto.randomUUID(),
-      symbol: form.symbol.trim().toUpperCase(),
-      market: form.market,
-      quantity: Number(form.quantity),
-      averageEntry: Number(form.avgCost),
-      currentPrice: Number(form.lastPrice),
-      allocation: 0,
-    };
-
-    if (!payload.symbol || payload.quantity <= 0 || payload.averageEntry <= 0 || payload.currentPrice <= 0) {
-      return;
-    }
-
-    setRows((prev) => [payload, ...prev]);
-    setForm((prev) => ({ ...prev, symbol: "", quantity: "", avgCost: "", lastPrice: "" }));
+    if (!isHoldingValid || holdingQuantity === null || holdingAvgCost === null) return;
+    saveHolding.mutate(
+      {
+        symbol: holding.symbol.trim().toUpperCase(),
+        market: holding.market,
+        quantity: holdingQuantity,
+        avg_cost: holdingAvgCost,
+        ...(holdingLastPrice !== null ? { last_price: holdingLastPrice } : {}),
+      },
+      { onSuccess: () => setHolding(EMPTY_HOLDING) },
+    );
   }
+
+  function submitTxn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isTxnValid || txnAmount === null) return;
+    saveTxn.mutate(
+      {
+        symbol: txn.symbol.trim().toUpperCase() || undefined,
+        market: txn.symbol.trim() ? txn.market : undefined,
+        txn_type: txn.txnType,
+        quantity: parseNumberInput(txn.quantity) ?? undefined,
+        price: parseNumberInput(txn.price) ?? undefined,
+        fee: parseNumberInput(txn.fee) ?? undefined,
+        amount: txnAmount,
+        txn_time: new Date(txn.txnTime).toISOString(),
+      },
+      { onSuccess: () => setTxn(EMPTY_TXN) },
+    );
+  }
+
+  const holdings = analytics.data?.holdings ?? [];
 
   return (
     <div className="grid gap-4 xl:grid-cols-3">
       <Card className="xl:col-span-2">
         <CardHeader>
-          <CardTitle>Investment Records</CardTitle>
+          <CardTitle>Holdings</CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          {withAllocation.length === 0 ? (
-            <p className="text-sm text-zinc-400">Belum ada catatan investment.</p>
+          {analytics.isPending ? (
+            <LoadingState rows={4} label="Loading holdings" />
+          ) : analytics.isError ? (
+            <ErrorState error={analytics.error} onRetry={() => analytics.refetch()} />
+          ) : holdings.length === 0 ? (
+            <EmptyState>No holdings recorded yet. Add one with the form.</EmptyState>
           ) : (
             <table className="w-full text-sm">
               <thead className="text-zinc-500">
                 <tr className="border-b border-zinc-800">
                   <th className="px-2 py-2 text-left">Asset</th>
                   <th className="px-2 py-2 text-left">Allocation</th>
-                  <th className="px-2 py-2 text-left">Avg Entry</th>
-                  <th className="px-2 py-2 text-left">Current</th>
+                  <th className="px-2 py-2 text-left">Avg Cost</th>
+                  <th className="px-2 py-2 text-left">Last</th>
                   <th className="px-2 py-2 text-left">Qty</th>
+                  <th className="px-2 py-2 text-left">Market Value</th>
+                  <th className="px-2 py-2 text-left">Unrealized PnL</th>
                 </tr>
               </thead>
               <tbody>
-                {withAllocation.map((row) => (
-                  <tr key={row.id} className="border-b border-zinc-900/60">
+                {holdings.map((row) => (
+                  <tr key={row.symbol} className="border-b border-zinc-900/60">
                     <td className="px-2 py-2 text-zinc-200">{row.symbol}</td>
-                    <td className="px-2 py-2 text-zinc-300">{row.allocation.toFixed(5)}%</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.averageEntry)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.currentPrice)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{row.quantity}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatPercent(row.allocation_pct)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.avg_cost)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.last_price)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatNumber(row.quantity)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.market_value)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.unrealized_pnl)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -118,69 +121,117 @@ export function PortfolioPanel() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Add Investment Record</CardTitle>
+          <CardTitle>Save Holding</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <form className="space-y-3" onSubmit={submitPortfolio}>
+          <p className="text-xs text-zinc-500">Saving an existing symbol and market updates that holding.</p>
+          <form className="space-y-3" onSubmit={submitHolding}>
             <label className="grid gap-1 text-xs text-zinc-400">
               Symbol
               <Input
-                value={form.symbol}
-                onChange={(event) => setForm((prev) => ({ ...prev, symbol: event.target.value }))}
-                placeholder="BTCUSDT"
+                value={holding.symbol}
+                onChange={(event) => setHolding((prev) => ({ ...prev, symbol: event.target.value }))}
+                placeholder="BTC"
                 required
               />
             </label>
-
             <label className="grid gap-1 text-xs text-zinc-400">
               Market
               <Select
-                value={form.market}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, market: event.target.value as PortfolioFormState["market"] }))
-                }
+                value={holding.market}
+                onChange={(event) => setHolding((prev) => ({ ...prev, market: event.target.value as Market }))}
               >
-                <option value="crypto">Crypto</option>
-                {/* <option value="idx">IDX</option> */}
-                {/* <option value="us">US</option> */}
+                {MARKET_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </Select>
             </label>
-
             <label className="grid gap-1 text-xs text-zinc-400">
               Quantity
-              <Input
-                type="number"
-                step="any"
-                value={form.quantity}
-                onChange={(event) => setForm((prev) => ({ ...prev, quantity: event.target.value }))}
-                required
-              />
+              <Input type="number" step="any" value={holding.quantity}
+                onChange={(event) => setHolding((prev) => ({ ...prev, quantity: event.target.value }))} required />
             </label>
-
             <label className="grid gap-1 text-xs text-zinc-400">
               Average Cost
-              <Input
-                type="number"
-                step="any"
-                value={form.avgCost}
-                onChange={(event) => setForm((prev) => ({ ...prev, avgCost: event.target.value }))}
-                required
-              />
+              <Input type="number" step="any" value={holding.avgCost}
+                onChange={(event) => setHolding((prev) => ({ ...prev, avgCost: event.target.value }))} required />
             </label>
-
             <label className="grid gap-1 text-xs text-zinc-400">
-              Last Price
-              <Input
-                type="number"
-                step="any"
-                value={form.lastPrice}
-                onChange={(event) => setForm((prev) => ({ ...prev, lastPrice: event.target.value }))}
-                required
-              />
+              Last Price (optional)
+              <Input type="number" step="any" value={holding.lastPrice}
+                onChange={(event) => setHolding((prev) => ({ ...prev, lastPrice: event.target.value }))} />
             </label>
+            {saveHolding.isError ? <ErrorState error={saveHolding.error} /> : null}
+            <Button type="submit" className="w-full" disabled={!isHoldingValid || saveHolding.isPending}>
+              {saveHolding.isPending ? "Saving..." : "Save Holding"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
-            <Button type="submit" className="w-full">
-              Save Investment Record
+      <Card className="xl:col-span-2">
+        <CardHeader>
+          <CardTitle>Transactions</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {transactions.isPending ? (
+            <LoadingState rows={3} label="Loading transactions" />
+          ) : transactions.isError ? (
+            <ErrorState error={transactions.error} onRetry={() => transactions.refetch()} />
+          ) : (transactions.data ?? []).length === 0 ? (
+            <EmptyState>No transactions recorded.</EmptyState>
+          ) : (
+            transactions.data?.map((row) => (
+              <div key={row.id} className="rounded-md border border-zinc-800 p-3">
+                <p className="text-sm font-medium text-zinc-100">
+                  {row.txn_type}{row.symbol ? ` ${row.symbol}` : ""}
+                </p>
+                <p className="text-xs text-zinc-400">Amount {formatCurrency(row.amount)}{row.fee ? ` / Fee ${formatCurrency(row.fee)}` : ""}</p>
+                <p className="text-xs text-zinc-500">{formatDateTime(row.txn_time)}</p>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Record Transaction</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="space-y-3" onSubmit={submitTxn}>
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Type
+              <Select value={txn.txnType} onChange={(event) => setTxn((prev) => ({ ...prev, txnType: event.target.value }))}>
+                <option value="buy">Buy</option>
+                <option value="sell">Sell</option>
+              </Select>
+            </label>
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Symbol (optional)
+              <Input value={txn.symbol} onChange={(event) => setTxn((prev) => ({ ...prev, symbol: event.target.value }))} />
+            </label>
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Market
+              <Select value={txn.market} onChange={(event) => setTxn((prev) => ({ ...prev, market: event.target.value as Market }))}>
+                {MARKET_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </Select>
+            </label>
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Amount
+              <Input type="number" step="any" value={txn.amount}
+                onChange={(event) => setTxn((prev) => ({ ...prev, amount: event.target.value }))} required />
+            </label>
+            <label className="grid gap-1 text-xs text-zinc-400">
+              Date and time
+              <Input type="datetime-local" value={txn.txnTime}
+                onChange={(event) => setTxn((prev) => ({ ...prev, txnTime: event.target.value }))} required />
+            </label>
+            {saveTxn.isError ? <ErrorState error={saveTxn.error} /> : null}
+            <Button type="submit" className="w-full" disabled={!isTxnValid || saveTxn.isPending}>
+              {saveTxn.isPending ? "Saving..." : "Save Transaction"}
             </Button>
           </form>
         </CardContent>

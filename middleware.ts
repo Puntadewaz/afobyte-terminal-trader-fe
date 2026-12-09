@@ -3,17 +3,14 @@ import { AUTH_COOKIE_NAME, isAuthenticatedCookie } from "@/lib/auth";
 
 const protectedPaths = [
   "/dashboard",
-  "/crypto",
-  // "/idx",
-  "/us-stocks",
   "/portfolio",
   "/watchlist",
   "/alerts",
   "/journal",
-  "/psychology",
-  "/guide",
+  "/bookkeeping",
   "/capital-planning",
-  "/rankings",
+  "/guide",
+  "/settings",
 ];
 
 function isProtectedPath(pathname: string): boolean {

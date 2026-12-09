@@ -4,12 +4,15 @@ export function SettingsPanel() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Platform Settings</CardTitle>
+        <CardTitle>Settings</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm text-zinc-300">
-        <p>Notification channels: in-app and Telegram status integration-ready.</p>
-        <p>Regional settings: market timezone and accounting currency.</p>
-        <p>Risk policy profiles: conservative, balanced, aggressive templates.</p>
+        <p>Mode: local, single user. There are no accounts and no cloud database.</p>
+        <p>Data is stored by the local Python backend. Run both servers on your machine.</p>
+        <p>
+          Backend connection is set with <code>NEXT_PUBLIC_API_BASE_URL</code> or <code>UPSTREAM_NEXT_API_BASE_URL</code>.
+          See the README for details.
+        </p>
       </CardContent>
     </Card>
   );

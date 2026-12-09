@@ -1,12 +1,40 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { fetchPortfolio } from "@/services/api/portfolio";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  fetchPortfolio,
+  fetchPortfolioAnalytics,
+  fetchTransactions,
+  saveHolding,
+  saveTransaction,
+  type PortfolioHoldingInput,
+  type PortfolioTransactionInput,
+} from "@/services/api/portfolio";
 
 export function usePortfolioQuery() {
-  return useQuery({
-    queryKey: ["portfolio"],
-    queryFn: fetchPortfolio,
-    refetchInterval: 30_000,
+  return useQuery({ queryKey: ["portfolio"], queryFn: fetchPortfolio });
+}
+
+export function usePortfolioAnalyticsQuery() {
+  return useQuery({ queryKey: ["portfolio", "analytics"], queryFn: fetchPortfolioAnalytics });
+}
+
+export function useTransactionsQuery() {
+  return useQuery({ queryKey: ["portfolio", "transactions"], queryFn: fetchTransactions });
+}
+
+export function useSaveHoldingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PortfolioHoldingInput) => saveHolding(input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portfolio"] }),
+  });
+}
+
+export function useSaveTransactionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PortfolioTransactionInput) => saveTransaction(input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["portfolio"] }),
   });
 }

@@ -1,25 +1,24 @@
 import { http } from "@/services/api/http";
+import type { Market } from "@/services/api/portfolio";
 
 export interface WatchlistItem {
   symbol: string;
-  market?: string;
-  note?: string;
-  last_price?: number;
-  change_pct?: number;
+  market: Market;
+  created_at?: string;
 }
 
-export async function fetchWatchlist(): Promise<WatchlistItem[]> {
-  const payload = await http<WatchlistItem[] | { items: WatchlistItem[] }>("/api/v1/watchlist", undefined, {
-    withUserId: true,
+export function fetchWatchlist(): Promise<WatchlistItem[]> {
+  return http<WatchlistItem[]>("/api/v1/watchlist");
+}
+
+export function addWatchlistItem(input: { symbol: string; market: Market }): Promise<WatchlistItem> {
+  return http<WatchlistItem>("/api/v1/watchlist", {
+    method: "POST",
+    body: JSON.stringify(input),
   });
+}
 
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-
-  if (payload && Array.isArray(payload.items)) {
-    return payload.items;
-  }
-
-  return [];
+export function removeWatchlistItem(item: { symbol: string; market: Market }): Promise<unknown> {
+  const params = new URLSearchParams({ symbol: item.symbol, market: item.market });
+  return http<unknown>(`/api/v1/watchlist?${params.toString()}`, { method: "DELETE" });
 }
