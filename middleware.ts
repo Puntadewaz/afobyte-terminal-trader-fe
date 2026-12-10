@@ -9,6 +9,10 @@ const protectedPaths = [
   "/journal",
   "/bookkeeping",
   "/capital-planning",
+  "/performance",
+  "/allocation",
+  "/theses",
+  "/reports",
   "/guide",
   "/settings",
 ];
