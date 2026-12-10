@@ -6,7 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-state";
-import { formatCurrency, formatDateTime, formatNumber, formatPercent, parseNumberInput } from "@/lib/format";
+import { formatDateTime, formatNumber, formatPercent, parseNumberInput } from "@/lib/format";
+import { useMoneyFormatter } from "@/hooks/use-fx";
+import { CsvImportPanel } from "@/modules/portfolio/components/csv-import-panel";
 import {
   usePortfolioAnalyticsQuery,
   useSaveHoldingMutation,
@@ -18,12 +20,14 @@ import type { Market } from "@/services/api/portfolio";
 
 const EMPTY_HOLDING = { symbol: "", market: "crypto" as Market, quantity: "", avgCost: "", lastPrice: "" };
 const EMPTY_TXN = { symbol: "", market: "crypto" as Market, txnType: "buy", quantity: "", price: "", fee: "", amount: "", txnTime: "" };
+const TRADE_OR_INCOME_TYPES = new Set(["buy", "sell", "dividend"]);
 
 export function PortfolioPanel() {
   const analytics = usePortfolioAnalyticsQuery();
   const transactions = useTransactionsQuery();
   const saveHolding = useSaveHoldingMutation();
   const saveTxn = useSaveTransactionMutation();
+  const money = useMoneyFormatter();
 
   const [holding, setHolding] = useState(EMPTY_HOLDING);
   const [txn, setTxn] = useState(EMPTY_TXN);
@@ -38,7 +42,16 @@ export function PortfolioPanel() {
     (holding.lastPrice.trim() === "" || (holdingLastPrice !== null && holdingLastPrice > 0));
 
   const txnAmount = parseNumberInput(txn.amount);
-  const isTxnValid = txn.txnTime !== "" && txnAmount !== null && txnAmount >= 0;
+  const txnQuantity = parseNumberInput(txn.quantity);
+  const txnPrice = parseNumberInput(txn.price);
+  // Same rules as the backend: symbol for trades and dividends, quantity and price for trades only.
+  const needsSymbol = TRADE_OR_INCOME_TYPES.has(txn.txnType);
+  const needsTradeDetails = txn.txnType === "buy" || txn.txnType === "sell";
+  const isTxnValid =
+    txn.txnTime !== "" &&
+    txnAmount !== null && txnAmount >= 0 &&
+    (!needsSymbol || txn.symbol.trim() !== "") &&
+    (!needsTradeDetails || (txnQuantity !== null && txnQuantity > 0 && txnPrice !== null && txnPrice >= 0));
 
   function submitHolding(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,9 +87,15 @@ export function PortfolioPanel() {
   }
 
   const holdings = analytics.data?.holdings ?? [];
+  const rateUnavailable = money.currency === "IDR" && money.rateQuery.isError;
 
   return (
     <div className="grid gap-4 xl:grid-cols-3">
+      {rateUnavailable ? (
+        <p role="status" className="xl:col-span-3 rounded-md border border-amber-900/60 bg-amber-950/30 p-3 text-sm text-amber-300">
+          The USD/IDR rate is unavailable right now, so IDR amounts show as “—”. Switch to USD or try again later.
+        </p>
+      ) : null}
       <Card className="xl:col-span-2">
         <CardHeader>
           <CardTitle>Holdings</CardTitle>
@@ -106,11 +125,11 @@ export function PortfolioPanel() {
                   <tr key={row.symbol} className="border-b border-zinc-900/60">
                     <td className="px-2 py-2 text-zinc-200">{row.symbol}</td>
                     <td className="px-2 py-2 text-zinc-300">{formatPercent(row.allocation_pct)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.avg_cost)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.last_price)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{money.format(row.avg_cost)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{money.format(row.last_price)}</td>
                     <td className="px-2 py-2 text-zinc-300">{formatNumber(row.quantity)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.market_value)}</td>
-                    <td className="px-2 py-2 text-zinc-300">{formatCurrency(row.unrealized_pnl)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{money.format(row.market_value)}</td>
+                    <td className="px-2 py-2 text-zinc-300">{money.format(row.unrealized_pnl)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -186,13 +205,15 @@ export function PortfolioPanel() {
                 <p className="text-sm font-medium text-zinc-100">
                   {row.txn_type}{row.symbol ? ` ${row.symbol}` : ""}
                 </p>
-                <p className="text-xs text-zinc-400">Amount {formatCurrency(row.amount)}{row.fee ? ` / Fee ${formatCurrency(row.fee)}` : ""}</p>
+                <p className="text-xs text-zinc-400">Amount {money.format(row.amount)}{row.fee ? ` / Fee ${money.format(row.fee)}` : ""}</p>
                 <p className="text-xs text-zinc-500">{formatDateTime(row.txn_time)}</p>
               </div>
             ))
           )}
         </CardContent>
       </Card>
+
+      <CsvImportPanel />
 
       <Card>
         <CardHeader>
@@ -205,6 +226,8 @@ export function PortfolioPanel() {
               <Select value={txn.txnType} onChange={(event) => setTxn((prev) => ({ ...prev, txnType: event.target.value }))}>
                 <option value="buy">Buy</option>
                 <option value="sell">Sell</option>
+                <option value="dividend">Dividend</option>
+                <option value="fee">Fee (broker, dividend tax, transfer)</option>
               </Select>
             </label>
             <label className="grid gap-1 text-xs text-zinc-400">

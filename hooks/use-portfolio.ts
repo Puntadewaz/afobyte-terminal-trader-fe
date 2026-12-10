@@ -3,11 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { invalidateInvestmentViews } from "@/hooks/use-investment";
 import {
+  commitTransactionImport,
   fetchPortfolio,
   fetchPortfolioAnalytics,
   fetchTransactions,
+  previewTransactionImport,
   saveHolding,
   saveTransaction,
+  type ImportRequest,
   type PortfolioHoldingInput,
   type PortfolioTransactionInput,
 } from "@/services/api/portfolio";
@@ -36,6 +39,24 @@ export function useSaveTransactionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: PortfolioTransactionInput) => saveTransaction(input),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["portfolio"] }),
+        invalidateInvestmentViews(queryClient),
+      ]),
+  });
+}
+
+export function useImportPreviewMutation() {
+  return useMutation({
+    mutationFn: (input: ImportRequest) => previewTransactionImport(input),
+  });
+}
+
+export function useCommitImportMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ImportRequest) => commitTransactionImport(input),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["portfolio"] }),

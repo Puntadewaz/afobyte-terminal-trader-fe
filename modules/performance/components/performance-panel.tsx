@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/query-state";
 import { TBody, TD, TH, THead, Table } from "@/components/ui/table";
-import { formatCurrency, formatPercent } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
+import { useMoneyFormatter } from "@/hooks/use-fx";
 import { describeWarning } from "@/lib/investment-warnings";
 import { usePerformanceQuery } from "@/hooks/use-investment";
 import { BENCHMARK_OPTIONS, type BenchmarkId, type PerformanceResult } from "@/services/api/investment";
@@ -25,6 +26,7 @@ export function PerformancePanel() {
   const [benchmark, setBenchmark] = useState<BenchmarkId>("sp500_etf");
   const query = usePerformanceQuery(benchmark);
   const data: PerformanceResult | undefined = query.data;
+  const money = useMoneyFormatter();
 
   return (
     <div className="space-y-4">
@@ -67,10 +69,10 @@ export function PerformancePanel() {
                 <Badge variant="info">Ledger</Badge>
               </CardHeader>
               <CardContent className="space-y-1">
-                <p className="text-2xl font-semibold text-zinc-100">{formatCurrency(data.portfolio.current_value)}</p>
+                <p className="text-2xl font-semibold text-zinc-100">{money.format(data.portfolio.current_value)}</p>
                 <p className="text-xs text-zinc-400">
-                  Invested {formatCurrency(data.portfolio.net_invested)} · Profit{" "}
-                  <span className={toneClass(data.portfolio.profit)}>{formatCurrency(data.portfolio.profit)}</span>
+                  Invested {money.format(data.portfolio.net_invested)} · Profit{" "}
+                  <span className={toneClass(data.portfolio.profit)}>{money.format(data.portfolio.profit)}</span>
                 </p>
               </CardContent>
             </Card>

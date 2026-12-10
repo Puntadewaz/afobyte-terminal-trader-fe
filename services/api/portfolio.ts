@@ -82,3 +82,56 @@ export function saveTransaction(input: PortfolioTransactionInput): Promise<Portf
     body: JSON.stringify(input),
   });
 }
+
+export interface ImportRequest {
+  csv: string;
+  mapping: Partial<Record<string, string>>;
+}
+
+export interface ImportSummary {
+  total: number;
+  importable: number;
+  duplicates: number;
+  errors: number;
+}
+
+export interface ImportRowResult {
+  line: number;
+  status: "ok" | "duplicate" | "error";
+  reason: string | null;
+  transaction: {
+    symbol: string | null;
+    market: Market | null;
+    txn_type: string;
+    quantity: number | null;
+    price: number | null;
+    fee: number;
+    amount: number;
+    txn_time: string;
+  } | null;
+}
+
+export interface ImportPreview {
+  summary: ImportSummary;
+  rows: ImportRowResult[];
+}
+
+export interface ImportCommitResult {
+  imported: number;
+  duplicates_skipped: number;
+  summary: ImportSummary;
+}
+
+export function previewTransactionImport(input: ImportRequest): Promise<ImportPreview> {
+  return http<ImportPreview>("/api/v1/portfolio/transactions/import/preview", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function commitTransactionImport(input: ImportRequest): Promise<ImportCommitResult> {
+  return http<ImportCommitResult>("/api/v1/portfolio/transactions/import", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
