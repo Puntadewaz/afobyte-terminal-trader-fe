@@ -6,6 +6,8 @@ import { useUiStore } from "@/stores/ui-store";
 export function Topbar() {
   const toggle = useUiStore((state) => state.toggleSidebar);
   const isSidebarCollapsed = useUiStore((state) => state.isSidebarCollapsed);
+  const displayCurrency = useUiStore((state) => state.displayCurrency);
+  const setDisplayCurrency = useUiStore((state) => state.setDisplayCurrency);
 
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-zinc-800 bg-zinc-950/90 px-3 backdrop-blur sm:px-4">
@@ -24,7 +26,22 @@ export function Topbar() {
           placeholder="Search pages"
         />
       </div>
-      <div className="ml-auto hidden text-right sm:block">
+      <div role="group" aria-label="Display currency" className="ml-auto inline-flex shrink-0 rounded-md border border-zinc-700 p-0.5">
+        {(["USD", "IDR"] as const).map((currency) => (
+          <button
+            key={currency}
+            type="button"
+            aria-pressed={displayCurrency === currency}
+            onClick={() => setDisplayCurrency(currency)}
+            className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+              displayCurrency === currency ? "bg-zinc-100 text-zinc-900" : "text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            {currency}
+          </button>
+        ))}
+      </div>
+      <div className="hidden text-right sm:block">
         <p className="text-xs uppercase tracking-[0.18em] text-zinc-500">Mode</p>
         <p className="text-sm font-medium text-zinc-200">Local Personal</p>
       </div>
